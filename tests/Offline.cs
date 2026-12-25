@@ -14,6 +14,12 @@ class Offline
     [STAThread] static void Main()
     {
         Application.EnableVisualStyles();
+        Verify(!ChatClient.ValidBinding("https://chatgpt.com/","ChatGPT"),"no binding to home page");
+        Verify(!ChatClient.ValidBinding("https://other.invalid/c/11111111-1111-4111-8111-111111111111","Title"),"reject outside host");
+        Verify(ChatClient.ValidBinding("https://chatgpt.com/c/11111111-1111-4111-8111-111111111111","示例对话"),"existing chat can be bound");
+        Verify(DocumentOcr.PickDevice("  Vulkan0: AMD Radeon(TM) 610M (16496 MiB, 15671 MiB free)\n  Vulkan1: NVIDIA GeForce RTX 5070 Ti (11944 MiB, 11176 MiB free)")=="Vulkan1","prefer discrete GPU");
+        Verify(DocumentOcr.PickDevice("no devices")=="none","CPU fallback");
+        Verify(DocumentOcr.PickDevice("  Vulkan0: NVIDIA (4096 MiB, 1200 MiB free)")=="none","avoid low-memory devices");
         foreach (string invalid in new[] { "https://chatgpt.com.evil.invalid/c/11111111-1111-4111-8111-111111111111", "https://chatgpt.com/c/00000000-0000-0000-0000-000000000000", "https://chatgpt.com/c/not-a-guid" })
         {
             try { ChatClient.Configure(new[] { invalid, "示例对话" }); throw new Exception("Accepted invalid configuration"); }
@@ -93,6 +99,10 @@ class Offline
         Verify(await js("ready")=="modelMismatch","reject different model with Medium");
         await w.ExecuteScriptAsync("document.querySelector('#modelPicker').hidden=true");
         Verify(await js("ready")=="modelWaiting","unavailable picker never sends");
+        var legacy=typeof(ChatClient).GetField("legacy",BindingFlags.Static|BindingFlags.NonPublic);
+        legacy.SetValue(null,false);
+        Verify(await js("ready")=="ready","new binding follows web model without picker");
+        legacy.SetValue(null,true);
         await w.ExecuteScriptAsync("document.querySelector('#modelPicker').hidden=false;document.querySelector('#modelPicker').innerText='GPT-6.3 Astra Medium'");
         await w.ExecuteScriptAsync("document.title='另一个对话'");
         Verify(await js("ready")=="wrongTitle","reject wrong title");

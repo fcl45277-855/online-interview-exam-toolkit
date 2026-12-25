@@ -12,13 +12,60 @@ internal sealed class ChatClient : Form
 {
     public static string ThreadId { get; private set; }
     public static string ChatTitle { get; private set; }
-    public static string Target { get { return "https://chatgpt.com/c/" + ThreadId; } }
+    private static readonly string SavedFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SlashShot","bound-chat.txt");
+    private static readonly string LegacyFile=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"target.txt");
+    private static bool legacy;
+    public static string Target { get { return ThreadId==null ? "https://chatgpt.com/" : "https://chatgpt.com/c/" + ThreadId; } }
+    public static string ModelLabel { get { return legacy ? "GPT-6.3 Astra Medium" : "使用网页当前模型"; } }
+    public event Action BindingChanged;
+    public static void LoadBinding()
+    {
+        var path=File.Exists(LegacyFile) ? LegacyFile : SavedFile;
+        if(!File.Exists(path)) return;
+        Configure(File.ReadAllLines(path));
+        legacy=path==LegacyFile;
+    }
+    internal static bool ValidBinding(string source,string title)
+    {
+        Guid id;
+        return Guid.TryParseExact(ExtractThread(source),"D",out id) && id!=Guid.Empty &&
+            !string.IsNullOrWhiteSpace(title) && title.IndexOfAny(new[]{'\r','\n','\0'})<0 &&
+            title.Trim()!="ChatGPT";
+    }
+    private void BindCurrent()
+    {
+        if (sending || !started || legacy) return;
+        var page=web.CoreWebView2;
+        string url=page.Source, title=page.DocumentTitle.Trim();
+        if(!ValidBinding(url,title))
+        {
+            UpdateStatus("请先登录并打开一条已有的 ChatGPT 对话。");
+            return;
+        }
+        var id=ExtractThread(url);
+        if(MessageBox.Show(this,"将截图内容发送到「"+title+"」？\r\n\r\nhttps://chatgpt.com/c/"+id+
+            "\r\n\r\n使用网页当前模型。绑定后仍需按 F8 开启。","确认接收对话",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+        if(sending || !Visible || page.Source!=url || page.DocumentTitle.Trim()!=title) return;
+        try {
+            var lines=new[]{"https://chatgpt.com/c/"+id,title};
+            Directory.CreateDirectory(Path.GetDirectoryName(SavedFile));
+            File.WriteAllLines(SavedFile,lines);
+            Configure(lines);
+            legacy=false;
+            version++;
+            UpdateStatus("正在核对接收对话");
+            if(BindingChanged!=null) BindingChanged();
+            timer.Start();
+        } catch(Exception error) { MessageBox.Show(this,error.Message,"无法保存对话"); }
+    }
     public static void Configure(string[] lines)
     {
         Guid id;
         if (lines.Length < 2 || string.IsNullOrWhiteSpace(lines[1]) ||
             !Guid.TryParseExact(ExtractThread(lines[0].Trim()), "D", out id) || id == Guid.Empty)
             throw new FormatException("请填写有效的 chatgpt.com 对话地址和非空标题。");
+        legacy=true;
         ThreadId = id.ToString("D");
         ChatTitle = lines[1].Trim();
     }
@@ -39,7 +86,7 @@ internal sealed class ChatClient : Form
         Font = new Font("Microsoft YaHei UI", 10f);
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(Math.Min(1100, Screen.PrimaryScreen.WorkingArea.Width), Math.Min(820, Screen.PrimaryScreen.WorkingArea.Height));
-        MinimumSize = new Size(560,380);
+        MinimumSize = new Size(720,380);
         var bar = new Panel { Height=62, Dock=DockStyle.Top, BackColor=Color.White, Padding=new Padding(10,6,10,6) };
         back.Text = "返回目标对话";
         back.Dock = DockStyle.Right;
@@ -51,6 +98,12 @@ internal sealed class ChatClient : Form
         hint.TextAlign = ContentAlignment.MiddleLeft;
         hint.AutoEllipsis = true;
         bar.Controls.Add(hint);
+        if (!legacy)
+        {
+            var bind=new Button { Text="绑定当前对话", Dock=DockStyle.Right, Width=128 };
+            bind.Click += delegate { BindCurrent(); };
+            bar.Controls.Add(bind);
+        }
         bar.Controls.Add(back);
         bar.Controls.Add(close);
         web.Dock = DockStyle.Fill;
@@ -102,10 +155,10 @@ internal sealed class ChatClient : Form
     private void UpdateStatus(string s)
     {
         Status = s;
-        Ready = s == "已就绪　GPT-6.3 Astra Medium　按 F8 开启 / 键截图";
-        Text = ChatTitle + "  |  " + s;
+        Ready = s == Describe("ready");
+        Text = (ChatTitle ?? "SlashShot") + "  |  " + s;
         var url = web.Source;
-        hint.Text = "目标　" + ChatTitle + "     " + (url == null ? "" : url.Host) + "\r\n" + s;
+        hint.Text = "目标　" + (ChatTitle ?? "尚未绑定") + "     " + (url == null ? "" : url.Host) + "\r\n" + s;
     }
     private static string ExtractThread(string url)
     {
@@ -123,20 +176,22 @@ internal sealed class ChatClient : Form
     private async Task<string> Run(string action, string payload)
     {
         if (!started || IsDisposed) return "waiting";
+        if(ThreadId==null) return "unbound";
         string source = web.CoreWebView2.Source;
         if (!IsTarget(source)) return source.Contains("/auth") || source.Contains("login") ? "login" : "wrong";
         int now = version;
         var titleJson = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(ChatTitle);
-        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + payload + "'," + titleJson + ")");
+        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + payload + "'," + titleJson + "," + (legacy ? "true":"false") + ")");
         return now == version ? value.Trim('"') : "changed";
     }
     private static string Describe(string result)
     {
         switch (result)
         {
-            case "ready": return "已就绪　GPT-6.3 Astra Medium　按 F8 开启 / 键截图";
+            case "ready": return "已就绪　" + ModelLabel + "　按 F8 开启 / 键截图";
             case "modelWaiting": return "等待确认 GPT-6.3 Astra Medium，请关闭模型菜单";
             case "modelMismatch": return "截图已暂停，请在输入框选择 GPT-6.3 Astra，强度选「中」（Medium）";
+            case "unbound": return "登录后打开已有对话，点击「绑定当前对话」。";
             case "login": return "请登录同一 ChatGPT 账号，再点击返回目标对话";
             case "wrong": return "请登录 ChatGPT，并点击返回目标对话";
             case "wrongTitle": return "尚未核对到「" + ChatTitle + "」，请确认登录账号与标题";

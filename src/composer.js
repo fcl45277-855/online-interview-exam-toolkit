@@ -1,4 +1,4 @@
-(function (action, conversationId, payload, target) {
+﻿(function (action, conversationId, payload, target, requireAstra) {
     "use strict";
     if (typeof target !== "string" || !target.trim()) return "wrongTitle";
     const prompt = "解释一下图片";
@@ -56,7 +56,7 @@
     if (currentReply()) return "busy";
     if (find(document, '[role="dialog"][aria-modal="true"]')) return "dialog";
     // Scope model verification to the current composer, never to the conversation transcript.
-    if (action === "ready" || action === "attach" || action === "ocr" || action === "send") {
+    if (requireAstra !== false && (action === "ready" || action === "attach" || action === "ocr" || action === "send")) {
         const model = find(box, 'button[aria-label="选择 ChatGPT 模型"],button[aria-label="Select ChatGPT model" i],button[aria-label="Choose ChatGPT model" i],button[aria-label="Select model" i]');
         if (!model || model.getAttribute("aria-expanded") === "true") return "modelWaiting";
         const label = model.innerText.replace(/\s+/g, " ").trim();

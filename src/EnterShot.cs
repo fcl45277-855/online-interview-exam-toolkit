@@ -87,9 +87,10 @@ internal sealed class EnterShot : Form
         status.SetBounds(16, 10, 245, 29);
         status.Font = new Font(Font.FontFamily, 12, FontStyle.Bold);
         destination.SetBounds(17, 42, 370, 23);
-        destination.Text = "发送到「" + ChatClient.ChatTitle + "」　GPT-6.3 Astra Medium";
+        chat.BindingChanged += RefreshTarget;
+        RefreshTarget();
         destination.AutoEllipsis = true;
-        tip.SetToolTip(destination, ChatClient.ChatTitle + "\r\n" + ChatClient.Target);
+
         screens.SetBounds(17, 72, 222, 30);
         screens.DropDownStyle = ComboBoxStyle.DropDownList;
         screens.Items.Add("鼠标所在屏幕");
@@ -129,6 +130,13 @@ internal sealed class EnterShot : Form
         }
         Location = new Point(area.Right - Width - 24, area.Bottom - Height - 24);
         Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged;
+    }
+
+    private void RefreshTarget()
+    {
+        destination.Text = ChatClient.ThreadId==null ? "请在网页窗口中绑定接收对话" :
+            "发送到「" + ChatClient.ChatTitle + "」　" + ChatClient.ModelLabel;
+        tip.SetToolTip(destination, ChatClient.ChatTitle + "\r\n" + ChatClient.Target);
     }
 
     protected override void OnShown(EventArgs e)
@@ -323,9 +331,9 @@ internal sealed class EnterShot : Form
         using (var mutex = new Mutex(true, @"Local\EnterShotDesktop", out first))
         {
             if (!first) { MessageBox.Show("工具已经打开，双击系统托盘里的截图解释图标即可显示窗口。"); return; }
-            try { ChatClient.Configure(File.ReadAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "target.txt"))); }
+            try { ChatClient.LoadBinding(); }
             catch (Exception error) {
-                MessageBox.Show("请在程序目录创建或编辑 target.txt，第一行填 ChatGPT 对话网址，第二行填对话标题。\r\n\r\n" + error.Message, "SlashShot");
+                MessageBox.Show("对话配置无效。请检查旧版 target.txt 或移除它后重新绑定。\r\n" + error.Message, "SlashShot");
                 return;
             }
             Application.Run(new EnterShot());
