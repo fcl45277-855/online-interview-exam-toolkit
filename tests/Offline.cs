@@ -32,6 +32,19 @@ class Offline
             Application.Run(f);
         }
     }
+    private static byte[] Make(string text)
+    {
+        using(var image=new Bitmap(1300,210))
+        using(var g=Graphics.FromImage(image))
+        using(var font=new Font("Microsoft YaHei UI",30))
+        using(var ms=new MemoryStream())
+        {
+            g.Clear(Color.White);
+            g.DrawString(text,font,Brushes.Black,38,30);
+            image.Save(ms,System.Drawing.Imaging.ImageFormat.Png);
+            return ms.ToArray();
+        }
+    }
     static async Task Run(ChatClient f)
     {
         var url = ChatClient.Target;
@@ -47,9 +60,9 @@ class Offline
           <form><button type=button id=modelPicker aria-label=""选择 ChatGPT 模型"">6.3 Astra 中</button><div contenteditable=true role=textbox class=ProseMirror><p data-placeholder data-empty-paragraph><span contenteditable=false aria-hidden=true class=ProseMirror-widget>提示文字</span><br></p></div><button id=submitTest type=submit aria-label=发送 disabled>Send</button></form>
           <script>
           let editor=document.querySelector('.ProseMirror'), btn=document.querySelector('#submitTest');
-          window.calls=0;
+          window.calls=0;window.uploads=0;
           editor.addEventListener('paste',e=>{
-            e.preventDefault();
+            e.preventDefault();window.uploads++;
             let file=e.clipboardData.files[0];
             if(file.type!='image/png'||file.size<20) return;
             editor.insertAdjacentHTML('afterend','<button type=button aria-label=移除 id=file>PNG</button>');
@@ -61,7 +74,7 @@ class Offline
             msg.dataset.userMessageBubble='true'; msg.dataset.messageId='m'+window.calls;
             msg.innerText=editor.innerText;
             document.body.appendChild(msg);
-            editor.innerText='';document.querySelector('#file').remove();btn.disabled=true;
+            editor.innerText='';document.querySelector('#file')?.remove();btn.disabled=true;
           };
           </script>";
         core.WebResourceRequested += delegate(object s,CoreWebView2WebResourceRequestedEventArgs e) {
@@ -92,6 +105,33 @@ class Offline
         await f.Explain(()=>Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5KsAAAAASUVORK5CYII="), CancellationToken.None, Console.WriteLine);
         Verify(await w.ExecuteScriptAsync("window.calls===1 && document.querySelector('[data-user-message-bubble]').innerText==='解释一下图片'")=="true","hidden WebView one PNG + exact prompt, one click");
         Verify(await js("send")=="changed","no replay");
+        var card = Make("请解释这个问题，数据分析是什么？\r\nHello World ABC 12345");
+        var recognized = await LocalOcr.ReadAsync(card,CancellationToken.None);
+        Console.WriteLine("Test OCR: " + recognized);
+        Verify(recognized.Contains("12345"), "OCR reads test digits");
+        await f.Explain(()=> (byte[])card.Clone(), CancellationToken.None, Console.WriteLine, true);
+        Verify(await w.ExecuteScriptAsync("window.calls===2 && window.uploads===1 && !document.querySelector('#file') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.includes('12345') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.startsWith('请解释')")=="true","OCR sends only text and an explanation request");
+        try {
+            await f.Explain(()=>Make(""), CancellationToken.None, Console.WriteLine, true);
+            throw new Exception("Blank screenshot must not be sent");
+        } catch (InvalidOperationException error) { Verify(error.Message.Contains("未识别到"), "blank screenshot rejected"); }
+        Verify(await w.ExecuteScriptAsync("window.calls===2 && window.uploads===1 && editor.innerText.trim()===''")=="true","no image fallback or blank draft");
+        await w.ExecuteScriptAsync("editor.innerText='draft'");
+        bool captured=false;
+        try {
+            await f.Explain(()=>{captured=true;return (byte[])card.Clone();},CancellationToken.None,Console.WriteLine,true);
+            throw new Exception("Draft must not be changed");
+        } catch(InvalidOperationException) { Verify(!captured,"draft prevents OCR capture"); }
+        await w.ExecuteScriptAsync("editor.innerText=''");
+        if (DocumentOcr.Configured)
+        {
+            await f.Explain(()=> (byte[])card.Clone(),CancellationToken.None,Console.WriteLine,true,1);
+            Verify(await w.ExecuteScriptAsync("window.calls===3 && window.uploads===1 && document.querySelectorAll('[data-user-message-bubble]')[2].innerText.includes('12345')")=="true","GLM sends recognized text only");
+            try {
+                await f.Explain(()=>Make(""),CancellationToken.None,Console.WriteLine,true,1);
+                throw new Exception("Blank GLM frame accepted");
+            } catch(InvalidOperationException error) { Verify(error.Message.Contains("空白"),"GLM rejects blank frames"); }
+        }
         await w.ExecuteScriptAsync("history.replaceState({},'', '/c/another');");
         Verify(await js("ready")=="wrong","refuse navigation");
     }

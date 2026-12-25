@@ -28,6 +28,8 @@ internal sealed class EnterShot : Form
     private readonly CancellationTokenSource stop = new CancellationTokenSource();
     private readonly Label status = new Label(), detail = new Label(), destination = new Label();
     private readonly Button toggle = new Button(), show = new Button();
+    private readonly ComboBox ocrMode = new ComboBox();
+    private readonly CheckBox textOnly = new CheckBox();
     private readonly ComboBox screens = new ComboBox();
     private readonly ToolTip tip = new ToolTip();
     private static readonly Color Accent = Color.FromArgb(0, 95, 107);
@@ -81,7 +83,7 @@ internal sealed class EnterShot : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(398, 175);
+        ClientSize = new Size(398, 248);
         status.SetBounds(16, 10, 245, 29);
         status.Font = new Font(Font.FontFamily, 12, FontStyle.Bold);
         destination.SetBounds(17, 42, 370, 23);
@@ -104,10 +106,21 @@ internal sealed class EnterShot : Form
         toggle.FlatAppearance.BorderSize = 0;
         toggle.ForeColor = Color.White;
         toggle.Click += delegate { SetArmed(!armed); };
-        detail.SetBounds(16, 111, 370, 58);
+        textOnly.SetBounds(17, 106, 365, 29);
+        textOnly.Text = "仅发送识别文字（本机 OCR，不上传原图）";
+        textOnly.Checked = true;
+        textOnly.CheckedChanged += delegate { RefreshPanel(); };
+        ocrMode.SetBounds(17, 139, 364, 30);
+        ocrMode.DropDownStyle = ComboBoxStyle.DropDownList;
+        ocrMode.Items.Add(DocumentOcr.Modes[0]);
+        if (DocumentOcr.Configured)
+            for(int i=1; i<DocumentOcr.Modes.Length; i++) ocrMode.Items.Add(DocumentOcr.Modes[i]);
+        ocrMode.SelectedIndex = DocumentOcr.Configured ? 1 : 0;
+        ocrMode.SelectedIndexChanged += delegate { RefreshPanel(); };
+        detail.SetBounds(16, 178, 370, 62);
         detail.ForeColor = Color.FromArgb(55, 73, 86);
         detail.AutoEllipsis = true;
-        Controls.AddRange(new Control[]{status, destination, screens, show, toggle, detail});
+        Controls.AddRange(new Control[]{status, destination, screens, show, toggle, textOnly, ocrMode, detail});
         var area = Screen.PrimaryScreen.WorkingArea;
         using (var g = CreateGraphics())
         {
@@ -132,7 +145,7 @@ internal sealed class EnterShot : Form
     private void RefreshTray()
     {
         tray.Icon = armed ? armedIcon : pausedIcon;
-        tray.Text = "SlashShot · / 键截图  " + (armed ? "已开启" : "已暂停") + (busy ? "  正在处理" : "");
+        tray.Text = "SlashShot · " + (textOnly.Checked ? (ocrMode.SelectedIndex > 0 ? "GLM-OCR  " : "Windows OCR  ") : "原图  ") + (armed ? "已开启" : "已暂停") + (busy ? "  正在处理" : "");
         trayToggle.Text = (armed ? "暂停截图" : "开启截图") + (hasToggle ? "  (F8)" : "");
         trayAnswer.Enabled = show.Enabled;
     }
@@ -166,9 +179,12 @@ internal sealed class EnterShot : Form
         toggle.BackColor = armed ? Color.FromArgb(153, 51, 26) : Accent;
         toggle.Text = (armed ? "暂停" : "开启") + (hasToggle ? "   F8" : "");
         screens.Enabled = !busy;
+        textOnly.Enabled = !busy && !armed;
+        ocrMode.Enabled = textOnly.Checked && !busy && !armed;
         if (!busy)
-            Report(armed ? "按主键盘 / 截图并发送“解释一下图片”。\r\n需要输入 / 时请先暂停。"
-                         : "开启后，按主键盘 / 会把所选屏幕的完整截图和\r\n“解释一下图片”发到上方对话。");
+            Report(textOnly.Checked
+                ? "开启后按 / 自动发送所选屏幕的全部识别文字，\r\n请先移开敏感内容。更换模式前请先暂停。"
+                : "开启后按 / 自动发送所选屏幕的完整截图和\r\n“解释一下图片”。更换模式前请先暂停。");
     }
     private void SetArmed(bool enable)
     {
@@ -193,7 +209,7 @@ internal sealed class EnterShot : Form
         else chat.Hide();
         armed = enable;
         RefreshPanel();
-        NotifyHidden(armed ? "已开启，按主键盘 / 将发送所选屏幕的截图。" : "已暂停，/ 键已恢复正常输入。");
+        NotifyHidden(armed ? (textOnly.Checked ? "已开启，按 / 自动发送识别文字。" : "已开启，按 / 发送原图。") : "已暂停，/ 键已恢复正常输入。");
     }
     protected override void OnResize(EventArgs e)
     {
@@ -234,6 +250,7 @@ internal sealed class EnterShot : Form
     {
         busy = true;
         screens.Enabled = false;
+        ocrMode.Enabled = false;
         show.Enabled = false;
         RefreshTray();
         current = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
@@ -247,9 +264,9 @@ internal sealed class EnterShot : Form
                 if (Array.Find(Screen.AllScreens, s => s.DeviceName == screen.DeviceName && s.Bounds == screen.Bounds) == null)
                     throw new InvalidOperationException("显示器布局已更改，请重新打开工具。");
                 return CaptureScreen(screen.Bounds);
-            }, current.Token, Report);
+            }, current.Token, Report, textOnly.Checked, ocrMode.SelectedIndex);
             if (IsDisposed) return;
-            Report("已发送到「" + ChatClient.ChatTitle + "」，可点击“打开对话”查看回答。");
+            Report((textOnly.Checked ? "文字" : "截图") + "已发送到「" + ChatClient.ChatTitle + "」，可点击“打开对话”查看回答。");
             NotifyHidden(detail.Text);
         }
         catch (Exception error)
@@ -264,7 +281,12 @@ internal sealed class EnterShot : Form
             current.Dispose();
             current=null;
             busy=false;
-            if (!IsDisposed) { show.Enabled=true; screens.Enabled=true; RefreshTray(); }
+            if (!IsDisposed) {
+                show.Enabled=true; screens.Enabled=true;
+                textOnly.Enabled=!armed;
+                ocrMode.Enabled=textOnly.Checked && !armed;
+                RefreshTray();
+            }
         }
     }
     private void OpenChat()

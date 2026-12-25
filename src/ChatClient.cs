@@ -120,14 +120,14 @@ internal sealed class ChatClient : Form
     {
         return ThreadId != null && ExtractThread(url) == ThreadId;
     }
-    private async Task<string> Run(string action, string png)
+    private async Task<string> Run(string action, string payload)
     {
         if (!started || IsDisposed) return "waiting";
         string source = web.CoreWebView2.Source;
         if (!IsTarget(source)) return source.Contains("/auth") || source.Contains("login") ? "login" : "wrong";
         int now = version;
         var titleJson = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(ChatTitle);
-        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + png + "'," + titleJson + ")");
+        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + payload + "'," + titleJson + ")");
         return now == version ? value.Trim('"') : "changed";
     }
     private static string Describe(string result)
@@ -145,7 +145,8 @@ internal sealed class ChatClient : Form
             case "dialog": return "请先处理网页中的弹窗";
             case "waiting": return "等待输入框，请确认登录状态或重新加载对话";
             case "changed": return "页面或输入内容变化，请打开对话检查";
-            case "failed": return "图片上传出错，请打开对话检查";
+            case "empty": return "未识别到有效文字，未发送。";
+            case "failed": return "提交出错，请打开对话检查";
             default: return "无法确认网页状态，请打开对话检查";
         }
     }
@@ -170,9 +171,9 @@ internal sealed class ChatClient : Form
             if (state==expected) return;
             if (state!="pending") throw new InvalidOperationException(Describe(state));
         }
-        throw new TimeoutException("等待图片或发送按钮超时，请检查对话草稿。");
+        throw new TimeoutException("等待网页提交超时，请检查对话草稿。");
     }
-    public async Task Explain(Func<byte[]> capture, CancellationToken stop, Action<string> report)
+    public async Task Explain(Func<byte[]> capture, CancellationToken stop, Action<string> report, bool textOnly=false, int ocrMode=0)
     {
         byte[] bytes = null;
         sending=true;
@@ -183,11 +184,27 @@ internal sealed class ChatClient : Form
             stop.ThrowIfCancellationRequested();
             if (result!="ready") throw new InvalidOperationException(Describe(result));
             bytes=capture();
-            report("正在上传到「" + ChatTitle + "」。请勿重复按 / 键。");
-            result=await Run("attach",Convert.ToBase64String(bytes));
-            if (result!="attaching") throw new InvalidOperationException(Describe(result));
-            await WaitFor("fill","filled",30,stop);
-            await WaitFor("send","clicked",225,stop);
+            if (textOnly)
+            {
+                report("正在本机识别，原图不会上传。\r\n" + DocumentOcr.Modes[ocrMode]);
+                string content=await DocumentOcr.ReadAsync(bytes,ocrMode,stop);
+                Array.Clear(bytes,0,bytes.Length);
+                bytes=null;
+                stop.ThrowIfCancellationRequested();
+                report("已识别 " + content.Length + " 个字符，正在提交文字。");
+                byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(content);
+                try { result=await Run("ocr",Convert.ToBase64String(utf8)); }
+                finally { Array.Clear(utf8,0,utf8.Length); }
+                if (result!="filled") throw new InvalidOperationException(Describe(result));
+            }
+            else
+            {
+                report("正在上传到「" + ChatTitle + "」。请勿重复按 / 键。");
+                result=await Run("attach",Convert.ToBase64String(bytes));
+                if (result!="attaching") throw new InvalidOperationException(Describe(result));
+                await WaitFor("fill","filled",30,stop);
+            }
+            await WaitFor("send","clicked",textOnly ? 35 : 225,stop);
             clicked=true;
             report("已点击发送，正在核对对话记录。");
             await WaitFor("confirmed","sent",40,stop);
