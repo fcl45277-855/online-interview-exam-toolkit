@@ -1,4 +1,8 @@
-# SlashShot 斜杠截图解释
+# 线上面试笔试神器
+
+[English](README.en.md) · Online Interview & Exam Toolkit
+
+两个下载包都含中英文版。切换语言时，在托盘菜单中退出程序，再打开另一语言的启动程序。两版共用模型、登录状态和对话绑定，界面与解释请求使用所选语言。
 
 在 Windows 上按 `/` 识别屏幕文字，请你选定的 ChatGPT 对话解释。程序启动时暂停，默认只发文字。完整包开箱即用，模型在本机运行。
 
@@ -6,14 +10,14 @@
 
 | Windows x64 | 适用场景 |
 | --- | --- |
-| **[完整版，内置 GLM-OCR](https://github.com/fcl45277-855/slash-shot/releases/latest/download/SlashShot-GLM-OCR-win-x64.zip)** | 推荐。含模型、视觉投影器、Vulkan 及 CPU 运行组件。无需手动配置模型或显卡。 |
-| [轻量版](https://github.com/fcl45277-855/slash-shot/releases/latest/download/SlashShot-win-x64.zip) | 使用 Windows OCR，需有对应语言包。可接入已有的 GLM-OCR。 |
+| **[完整版，内置 GLM-OCR](https://github.com/fcl45277-855/online-interview-exam-toolkit/releases/latest/download/Online-Interview-Exam-Toolkit-GLM-OCR-win-x64.zip)** | 推荐。含模型、视觉投影器、Vulkan 及 CPU 运行组件。无需手动配置模型或显卡。 |
+| [轻量版](https://github.com/fcl45277-855/online-interview-exam-toolkit/releases/latest/download/Online-Interview-Exam-Toolkit-win-x64.zip) | 使用 Windows OCR，需有对应语言包。可接入已有的 GLM-OCR。 |
 
 需要 64 位 Windows 10/11、.NET Framework 4.8、[WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。大多数近期 Windows 电脑已安装这些组件。程序未签名。建议为完整包的下载与解压预留 4 GB。
 
 ## 首次使用
 
-1. 将 ZIP **完整解压到本机新文件夹**，双击 `SlashShot.exe`。不要从压缩包里直接运行，也不要单独移动 EXE。
+1. 将 ZIP **完整解压到本机新文件夹**，双击 `线上面试笔试神器.exe`（中文）或 `Online Interview & Exam Toolkit.exe`（英文）。不要从压缩包里直接运行，也不要单独移动 EXE。
 2. 在程序的网页窗口登录自己的 ChatGPT 账号，打开已有对话，点「绑定当前对话」并核对标题和地址。如需使用新对话，先在网页中发一条消息，等标题生成后再绑定。
 3. 显示「已就绪」后按 **F8** 开启。确认所选屏幕没有敏感信息，单按主键盘 **/** 即可发送。再按 **F8** 暂停。主面板最小化后可通过托盘图标操作。
 4. 如要换对话，暂停后打开网页窗口，选另一条对话并重新绑定。新绑定使用网页当前模型。ChatGPT 登录和请求解释需要联网。
@@ -60,7 +64,7 @@
 .\build.ps1 -Test -Package
 ```
 
-程序位于 `bin\SlashShot.exe`，压缩包位于 `dist\SlashShot-win-x64.zip`。只执行 `.\build.ps1` 可跳过测试与打包。重新编译前先退出工具。
+两个启动程序都位于 `bin` 目录，压缩包位于 `dist\Online-Interview-Exam-Toolkit-win-x64.zip`。只执行 `.\build.ps1` 可跳过测试与打包。重新编译前先退出工具。
 
 离线测试使用独立 WebView2 配置目录、本地模拟表单和生成的测试 PNG，拦截页面请求，不截取桌面，也不向真实会话发送消息。测试覆盖目标校验、模型核对、草稿保护、本地识别、文字和原图两条发送路径、空白截图拦截及单次提交。
 

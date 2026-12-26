@@ -83,6 +83,7 @@ class Offline
             editor.innerText='';document.querySelector('#file')?.remove();btn.disabled=true;
           };
           </script>";
+        if (Ui.English) fixture=fixture.Replace("选择 ChatGPT 模型","Select ChatGPT model").Replace("6.3 Astra 中","6.3 Astra Medium").Replace("aria-label=发送","aria-label=Send").Replace("aria-label=移除","aria-label=Remove");
         core.WebResourceRequested += delegate(object s,CoreWebView2WebResourceRequestedEventArgs e) {
             e.Response=env.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(fixture)),200,"OK","Content-Type: text/html; charset=utf-8");
         };
@@ -113,18 +114,18 @@ class Offline
         await w.ExecuteScriptAsync("document.querySelector('[data-testid=stop-button]').remove()");
         f.Hide();
         await f.Explain(()=>Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5KsAAAAASUVORK5CYII="), CancellationToken.None, Console.WriteLine);
-        Verify(await w.ExecuteScriptAsync("window.calls===1 && document.querySelector('[data-user-message-bubble]').innerText==='解释一下图片'")=="true","hidden WebView one PNG + exact prompt, one click");
+        Verify(await w.ExecuteScriptAsync("window.calls===1 && document.querySelector('[data-user-message-bubble]').innerText==='" + Ui.Pick("解释一下图片","Please explain this image.") + "'")=="true","hidden WebView one PNG + exact prompt, one click");
         Verify(await js("send")=="changed","no replay");
-        var card = Make("请解释这个问题，数据分析是什么？\r\nHello World ABC 12345");
+        var card = Make(Ui.Pick("请解释这个问题，数据分析是什么？\r\nHello World ABC 12345","What is data analysis?\r\nHello World ABC 12345"));
         var recognized = await LocalOcr.ReadAsync(card,CancellationToken.None);
         Console.WriteLine("Test OCR: " + recognized);
         Verify(recognized.Contains("12345"), "OCR reads test digits");
         await f.Explain(()=> (byte[])card.Clone(), CancellationToken.None, Console.WriteLine, true);
-        Verify(await w.ExecuteScriptAsync("window.calls===2 && window.uploads===1 && !document.querySelector('#file') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.includes('12345') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.startsWith('请解释')")=="true","OCR sends only text and an explanation request");
+        Verify(await w.ExecuteScriptAsync("window.calls===2 && window.uploads===1 && !document.querySelector('#file') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.includes('12345') && document.querySelectorAll('[data-user-message-bubble]')[1].innerText.startsWith('" + Ui.Pick("请解释","Please explain") + "')")=="true","OCR sends only text and an explanation request");
         try {
             await f.Explain(()=>Make(""), CancellationToken.None, Console.WriteLine, true);
             throw new Exception("Blank screenshot must not be sent");
-        } catch (InvalidOperationException error) { Verify(error.Message.Contains("未识别到"), "blank screenshot rejected"); }
+        } catch (InvalidOperationException error) { Verify(error.Message.Contains(Ui.Pick("未识别到","No text found")), "blank screenshot rejected"); }
         Verify(await w.ExecuteScriptAsync("window.calls===2 && window.uploads===1 && editor.innerText.trim()===''")=="true","no image fallback or blank draft");
         await w.ExecuteScriptAsync("editor.innerText='draft'");
         bool captured=false;
@@ -140,7 +141,7 @@ class Offline
             try {
                 await f.Explain(()=>Make(""),CancellationToken.None,Console.WriteLine,true,1);
                 throw new Exception("Blank GLM frame accepted");
-            } catch(InvalidOperationException error) { Verify(error.Message.Contains("空白"),"GLM rejects blank frames"); }
+            } catch(InvalidOperationException error) { Verify(error.Message.Contains(Ui.Pick("空白","Blank")),"GLM rejects blank frames"); }
         }
         await w.ExecuteScriptAsync("history.replaceState({},'', '/c/another');");
         Verify(await js("ready")=="wrong","refuse navigation");

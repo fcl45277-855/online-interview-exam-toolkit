@@ -14,9 +14,9 @@ internal static class LocalOcr
     {
         stop.ThrowIfCancellationRequested();
         var lang = OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(
-            l => l.LanguageTag.StartsWith("zh-Hans", StringComparison.OrdinalIgnoreCase));
+            l => l.LanguageTag.StartsWith(Ui.Pick("zh-Hans","en-"), StringComparison.OrdinalIgnoreCase));
         var engine = lang == null ? OcrEngine.TryCreateFromUserProfileLanguages() : OcrEngine.TryCreateFromLanguage(lang);
-        if (engine == null) throw new InvalidOperationException("未找到本机 OCR 语言包，请先在 Windows 中安装文字识别语言包。");
+        if (engine == null) throw new InvalidOperationException(Ui.Pick("未找到本机 OCR 语言包，请先在 Windows 中安装文字识别语言包。", "Install a Windows OCR language pack first."));
         using (var stream = new InMemoryRandomAccessStream())
         {
             using (var writer = new DataWriter(stream))
@@ -43,7 +43,7 @@ internal static class LocalOcr
                     if (value.Length > 0) output.AppendLine(value);
                 }
                 string text = output.ToString().Trim();
-                if (text.Length == 0) throw new InvalidOperationException("未识别到文字。请放大文字后重试，未上传原图。");
+                if (text.Length == 0) throw new InvalidOperationException(Ui.Pick("未识别到文字。请放大文字后重试，未上传原图。", "No text found. Enlarge the text and try again. No image was sent."));
                 return text;
             }
         }

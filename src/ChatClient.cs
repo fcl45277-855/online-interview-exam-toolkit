@@ -16,7 +16,7 @@ internal sealed class ChatClient : Form
     private static readonly string LegacyFile=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"target.txt");
     private static bool legacy;
     public static string Target { get { return ThreadId==null ? "https://chatgpt.com/" : "https://chatgpt.com/c/" + ThreadId; } }
-    public static string ModelLabel { get { return legacy ? "GPT-6.3 Astra Medium" : "使用网页当前模型"; } }
+    public static string ModelLabel { get { return legacy ? "GPT-6.3 Astra Medium" : Ui.Pick("使用网页当前模型", "Current web model"); } }
     public event Action BindingChanged;
     public static void LoadBinding()
     {
@@ -39,12 +39,12 @@ internal sealed class ChatClient : Form
         string url=page.Source, title=page.DocumentTitle.Trim();
         if(!ValidBinding(url,title))
         {
-            UpdateStatus("请先登录并打开一条已有的 ChatGPT 对话。");
+            UpdateStatus(Ui.Pick("请先登录并打开一条已有的 ChatGPT 对话。", "Sign in and open an existing ChatGPT chat first."));
             return;
         }
         var id=ExtractThread(url);
-        if(MessageBox.Show(this,"将截图内容发送到「"+title+"」？\r\n\r\nhttps://chatgpt.com/c/"+id+
-            "\r\n\r\n使用网页当前模型。绑定后仍需按 F8 开启。","确认接收对话",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+        if(MessageBox.Show(this,Ui.Pick("将截图内容发送到「", "Send captured content to “")+title+Ui.Pick("」？","”?")+"\r\n\r\nhttps://chatgpt.com/c/"+id+
+            Ui.Pick("\r\n\r\n使用网页当前模型。绑定后仍需按 F8 开启。", "\r\n\r\nThe current web model will be used. Press F8 to enable capture after linking."),Ui.Pick("确认接收对话", "Confirm chat"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,
             MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
         if(sending || !Visible || page.Source!=url || page.DocumentTitle.Trim()!=title) return;
         try {
@@ -54,17 +54,17 @@ internal sealed class ChatClient : Form
             Configure(lines);
             legacy=false;
             version++;
-            UpdateStatus("正在核对接收对话");
+            UpdateStatus(Ui.Pick("正在核对接收对话", "Checking the linked chat"));
             if(BindingChanged!=null) BindingChanged();
             timer.Start();
-        } catch(Exception error) { MessageBox.Show(this,error.Message,"无法保存对话"); }
+        } catch(Exception error) { MessageBox.Show(this,error.Message,Ui.Pick("无法保存对话", "Could not save the chat")); }
     }
     public static void Configure(string[] lines)
     {
         Guid id;
         if (lines.Length < 2 || string.IsNullOrWhiteSpace(lines[1]) ||
             !Guid.TryParseExact(ExtractThread(lines[0].Trim()), "D", out id) || id == Guid.Empty)
-            throw new FormatException("请填写有效的 chatgpt.com 对话地址和非空标题。");
+            throw new FormatException(Ui.Pick("请填写有效的 chatgpt.com 对话地址和非空标题。", "Enter a valid chatgpt.com conversation URL and a title."));
         legacy=true;
         ThreadId = id.ToString("D");
         ChatTitle = lines[1].Trim();
@@ -88,19 +88,20 @@ internal sealed class ChatClient : Form
         Size = new Size(Math.Min(1100, Screen.PrimaryScreen.WorkingArea.Width), Math.Min(820, Screen.PrimaryScreen.WorkingArea.Height));
         MinimumSize = new Size(720,380);
         var bar = new Panel { Height=62, Dock=DockStyle.Top, BackColor=Color.White, Padding=new Padding(10,6,10,6) };
-        back.Text = "返回目标对话";
+        back.Text = Ui.Pick("返回目标对话", "Go to chat");
         back.Dock = DockStyle.Right;
         back.Width = 125;
         back.Click += delegate { if (started) web.CoreWebView2.Navigate(Target); else InitializeBrowser(); };
-        var close = new Button { Text="收起到托盘", Dock=DockStyle.Right, Width=120 };
+        var close = new Button { Text=Ui.Pick("收起到托盘", "Hide to tray"), Dock=DockStyle.Right, Width=120 };
         close.Click += delegate { Hide(); };
         hint.Dock = DockStyle.Fill;
         hint.TextAlign = ContentAlignment.MiddleLeft;
         hint.AutoEllipsis = true;
+        hint.UseMnemonic = false;
         bar.Controls.Add(hint);
         if (!legacy)
         {
-            var bind=new Button { Text="绑定当前对话", Dock=DockStyle.Right, Width=128 };
+            var bind=new Button { Text=Ui.Pick("绑定当前对话", "Link this chat"), Dock=DockStyle.Right, Width=128 };
             bind.Click += delegate { BindCurrent(); };
             bar.Controls.Add(bind);
         }
@@ -110,7 +111,7 @@ internal sealed class ChatClient : Form
         Controls.Add(web);
         Controls.Add(bar);
         timer.Tick += async delegate { await Check(); };
-        UpdateStatus("等待加载");
+        UpdateStatus(Ui.Pick("等待加载", "Waiting for page"));
     }
     public void OpenChat()
     {
@@ -124,7 +125,7 @@ internal sealed class ChatClient : Form
     {
         if (loading || started) return;
         loading = true;
-        UpdateStatus("正在打开 ChatGPT");
+        UpdateStatus(Ui.Pick("正在打开 ChatGPT", "Opening ChatGPT"));
         try
         {
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SlashShot", "ChatGPTWeb");
@@ -139,26 +140,26 @@ internal sealed class ChatClient : Form
                 Uri u;
                 if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out u) || u.Scheme != "https") { e.Cancel=true; return; }
                 version++;
-                UpdateStatus("正在加载 " + u.Host);
+                UpdateStatus(Ui.Pick("正在加载 ", "Loading ") + u.Host);
             };
-            core.SourceChanged += delegate { version++; UpdateStatus("正在核对对话"); };
+            core.SourceChanged += delegate { version++; UpdateStatus(Ui.Pick("正在核对对话", "Checking chat")); };
             core.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs e) {
-                if (!e.IsSuccess) UpdateStatus("网页加载失败 " + e.WebErrorStatus + "，请点击返回目标对话重试");
-                else { UpdateStatus("正在核对对话"); timer.Start(); }
+                if (!e.IsSuccess) UpdateStatus(Ui.Pick("网页加载失败 ", "Page failed to load ") + e.WebErrorStatus + Ui.Pick("，请点击返回目标对话重试", ". Select Go to chat to retry."));
+                else { UpdateStatus(Ui.Pick("正在核对对话", "Checking chat")); timer.Start(); }
             };
             started = true;
             core.Navigate(Target);
         }
-        catch (Exception ex) { if (!IsDisposed) UpdateStatus("无法打开网页 " + ex.GetBaseException().Message); }
+        catch (Exception ex) { if (!IsDisposed) UpdateStatus(Ui.Pick("无法打开网页 ", "Could not open page ") + ex.GetBaseException().Message); }
         finally { loading=false; }
     }
     private void UpdateStatus(string s)
     {
         Status = s;
         Ready = s == Describe("ready");
-        Text = (ChatTitle ?? "SlashShot") + "  |  " + s;
+        Text = (ChatTitle ?? Ui.Name) + "  |  " + s;
         var url = web.Source;
-        hint.Text = "目标　" + (ChatTitle ?? "尚未绑定") + "     " + (url == null ? "" : url.Host) + "\r\n" + s;
+        hint.Text = Ui.Pick("目标　", "Chat    ") + (ChatTitle ?? Ui.Pick("尚未绑定", "Not linked")) + "     " + (url == null ? "" : url.Host) + "\r\n" + s;
     }
     private static string ExtractThread(string url)
     {
@@ -181,28 +182,28 @@ internal sealed class ChatClient : Form
         if (!IsTarget(source)) return source.Contains("/auth") || source.Contains("login") ? "login" : "wrong";
         int now = version;
         var titleJson = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(ChatTitle);
-        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + payload + "'," + titleJson + "," + (legacy ? "true":"false") + ")");
+        string value = await web.ExecuteScriptAsync(script + "('" + action + "','" + ThreadId + "','" + payload + "'," + titleJson + "," + (legacy ? "true":"false") + "," + (Ui.English ? "true":"false") + ")");
         return now == version ? value.Trim('"') : "changed";
     }
     private static string Describe(string result)
     {
         switch (result)
         {
-            case "ready": return "已就绪　" + ModelLabel + "　按 F8 开启 / 键截图";
-            case "modelWaiting": return "等待确认 GPT-6.3 Astra Medium，请关闭模型菜单";
-            case "modelMismatch": return "截图已暂停，请在输入框选择 GPT-6.3 Astra，强度选「中」（Medium）";
-            case "unbound": return "登录后打开已有对话，点击「绑定当前对话」。";
-            case "login": return "请登录同一 ChatGPT 账号，再点击返回目标对话";
-            case "wrong": return "请登录 ChatGPT，并点击返回目标对话";
-            case "wrongTitle": return "尚未核对到「" + ChatTitle + "」，请确认登录账号与标题";
-            case "draft": return "对话里有草稿或附件，请先处理";
-            case "busy": return "对话正在生成回答，请稍后再试";
-            case "dialog": return "请先处理网页中的弹窗";
-            case "waiting": return "等待输入框，请确认登录状态或重新加载对话";
-            case "changed": return "页面或输入内容变化，请打开对话检查";
-            case "empty": return "未识别到有效文字，未发送。";
-            case "failed": return "提交出错，请打开对话检查";
-            default: return "无法确认网页状态，请打开对话检查";
+            case "ready": return Ui.Pick("已就绪　", "Ready    ") + ModelLabel + Ui.Pick("　按 F8 开启 / 键截图", "    Press F8 to enable /");
+            case "modelWaiting": return Ui.Pick("等待确认 GPT-6.3 Astra Medium，请关闭模型菜单", "Close the model menu to check the Astra setting.");
+            case "modelMismatch": return Ui.Pick("截图已暂停，请在输入框选择 GPT-6.3 Astra，强度选「中」（Medium）", "Paused. Choose GPT-6.3 Astra with Medium effort.");
+            case "unbound": return Ui.Pick("登录后打开已有对话，点击「绑定当前对话」。", "Sign in, open a chat and select Link this chat.");
+            case "login": return Ui.Pick("请登录同一 ChatGPT 账号，再点击返回目标对话", "Sign in to the same account, then select Go to chat.");
+            case "wrong": return Ui.Pick("请登录 ChatGPT，并点击返回目标对话", "Sign in to ChatGPT, then select Go to chat.");
+            case "wrongTitle": return Ui.Pick("尚未核对到「", "Cannot verify “") + ChatTitle + Ui.Pick("」，请确认登录账号与标题", "”. Check the account and title.");
+            case "draft": return Ui.Pick("对话里有草稿或附件，请先处理", "Finish or discard the existing draft or attachment first.");
+            case "busy": return Ui.Pick("对话正在生成回答，请稍后再试", "A reply is in progress. Try again when it finishes.");
+            case "dialog": return Ui.Pick("请先处理网页中的弹窗", "Dismiss the dialog on the page first.");
+            case "waiting": return Ui.Pick("等待输入框，请确认登录状态或重新加载对话", "Waiting for the composer. Check your sign-in or reload the chat.");
+            case "changed": return Ui.Pick("页面或输入内容变化，请打开对话检查", "The page or draft changed. Check the chat.");
+            case "empty": return Ui.Pick("未识别到有效文字，未发送。", "No text detected. Nothing was sent.");
+            case "failed": return Ui.Pick("提交出错，请打开对话检查", "Submission failed. Check the chat.");
+            default: return Ui.Pick("无法确认网页状态，请打开对话检查", "Could not verify the page. Check the chat.");
         }
     }
     private async Task Check()
@@ -214,7 +215,7 @@ internal sealed class ChatClient : Form
             string state = await Run("ready", "");
             if (!IsDisposed && !sending) UpdateStatus(Describe(state));
         }
-        catch { if (!IsDisposed) UpdateStatus("网页不可用，请重新打开工具"); }
+        catch { if (!IsDisposed) UpdateStatus(Ui.Pick("网页不可用，请重新打开工具", "Page unavailable. Restart the app.")); }
         finally { checking=false; }
     }
     private async Task WaitFor(string step, string expected, int count, CancellationToken stop)
@@ -226,7 +227,7 @@ internal sealed class ChatClient : Form
             if (state==expected) return;
             if (state!="pending") throw new InvalidOperationException(Describe(state));
         }
-        throw new TimeoutException("等待网页提交超时，请检查对话草稿。");
+        throw new TimeoutException(Ui.Pick("等待网页提交超时，请检查对话草稿。", "Submission timed out. Check the draft."));
     }
     public async Task Explain(Func<byte[]> capture, CancellationToken stop, Action<string> report, bool textOnly=false, int ocrMode=0)
     {
@@ -241,12 +242,12 @@ internal sealed class ChatClient : Form
             bytes=capture();
             if (textOnly)
             {
-                report("正在本机识别，原图不会上传。\r\n" + DocumentOcr.Modes[ocrMode]);
+                report(Ui.Pick("正在本机识别，原图不会上传。\r\n", "Reading text locally. The image stays on this device.\r\n") + DocumentOcr.Modes[ocrMode]);
                 string content=await DocumentOcr.ReadAsync(bytes,ocrMode,stop);
                 Array.Clear(bytes,0,bytes.Length);
                 bytes=null;
                 stop.ThrowIfCancellationRequested();
-                report("已识别 " + content.Length + " 个字符，正在提交文字。");
+                report(Ui.Pick("已识别 ", "Recognized ") + content.Length + Ui.Pick(" 个字符，正在提交文字。", " characters. Sending text."));
                 byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(content);
                 try { result=await Run("ocr",Convert.ToBase64String(utf8)); }
                 finally { Array.Clear(utf8,0,utf8.Length); }
@@ -254,20 +255,20 @@ internal sealed class ChatClient : Form
             }
             else
             {
-                report("正在上传到「" + ChatTitle + "」。请勿重复按 / 键。");
+                report(Ui.Pick("正在上传到「", "Uploading to “") + ChatTitle + Ui.Pick("」。请勿重复按 / 键。", "”. Do not press / again."));
                 result=await Run("attach",Convert.ToBase64String(bytes));
                 if (result!="attaching") throw new InvalidOperationException(Describe(result));
                 await WaitFor("fill","filled",30,stop);
             }
             await WaitFor("send","clicked",textOnly ? 35 : 225,stop);
             clicked=true;
-            report("已点击发送，正在核对对话记录。");
+            report(Ui.Pick("已点击发送，正在核对对话记录。", "Send clicked. Checking conversation history."));
             await WaitFor("confirmed","sent",40,stop);
         }
         catch
         {
-            if (!IsDisposed) UpdateStatus("请打开对话检查状态");
-            if (clicked) throw new InvalidOperationException("已点击发送，结果未确认。请先查看对话，避免重复发送。");
+            if (!IsDisposed) UpdateStatus(Ui.Pick("请打开对话检查状态", "Open the chat to check the result."));
+            if (clicked) throw new InvalidOperationException(Ui.Pick("已点击发送，结果未确认。请先查看对话，避免重复发送。", "Delivery unconfirmed. Check the chat before sending again."));
             throw;
         }
         finally

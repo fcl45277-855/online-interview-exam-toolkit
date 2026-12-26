@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$lite=Join-Path $PSScriptRoot 'dist\SlashShot-win-x64.zip'
+$lite=Join-Path $PSScriptRoot 'dist\Online-Interview-Exam-Toolkit-win-x64.zip'
 if (!(Test-Path -LiteralPath $lite)) {throw 'Run .\build.ps1 -Test -Package first.'}
 New-Item -ItemType Directory -Force -Path $Cache,$Output | Out-Null
 $Cache=(Resolve-Path -LiteralPath $Cache).Path
@@ -30,7 +30,7 @@ foreach($f in $files) {
     if ((Get-FileHash -LiteralPath $path).Hash -ne $f[1]) {throw "Hash mismatch: $($f[0])"}
     Write-Host "Verified $($f[0])"
 }
-$outFile=Join-Path $Output 'SlashShot-GLM-OCR-win-x64.zip'
+$outFile=Join-Path $Output 'Online-Interview-Exam-Toolkit-GLM-OCR-win-x64.zip'
 $stageFile=$outFile+'.partial'
 $level=[IO.Compression.CompressionLevel]::Fastest
 function Copy-ArchiveFiles($inputPath,$prefix,$filter) {
@@ -49,7 +49,7 @@ $stream=[IO.File]::Open($stageFile,[IO.FileMode]::Create)
 try {
     $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create,$true)
     try {
-        Copy-ArchiveFiles $lite '' '^(SlashShot\.exe|README\.md|(?:target|ocr-engine)\.example\.txt|Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|WebView2-(LICENSE|NOTICE)\.txt)$'
+        Copy-ArchiveFiles $lite '' '^(线上面试笔试神器\.exe|Online Interview & Exam Toolkit\.exe|README(?:\.en)?\.md|(?:target|ocr-engine)\.example\.txt|Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|WebView2-(LICENSE|NOTICE)\.txt)$'
         foreach($doc in 'llama.cpp.txt','GLM-OCR.txt') {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$PSScriptRoot\licenses\$doc","ocr/licenses/$doc",$level)
         }
@@ -65,7 +65,7 @@ try {
 } finally { $stream.Dispose() }
 $check=[IO.Compression.ZipFile]::OpenRead($stageFile)
 try {
-    foreach ($item in 'SlashShot.exe','ocr/runtime/llama-server.exe','ocr/cpu/llama-server.exe','ocr/runtime/ggml-vulkan.dll','ocr/runtime/LICENSE-LLVM-OpenMP','ocr/cpu/LICENSE-LLVM-OpenMP'){
+    foreach ($item in '线上面试笔试神器.exe','Online Interview & Exam Toolkit.exe','README.md','README.en.md','ocr/runtime/llama-server.exe','ocr/cpu/llama-server.exe','ocr/runtime/ggml-vulkan.dll','ocr/runtime/LICENSE-LLVM-OpenMP','ocr/cpu/LICENSE-LLVM-OpenMP'){
         if(!$check.GetEntry($item)){throw "Incomplete package: $item"}
     }
 } finally {$check.Dispose()}

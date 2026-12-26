@@ -36,7 +36,7 @@ internal sealed class EnterShot : Form
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
     private readonly ToolStripMenuItem trayToggle = new ToolStripMenuItem();
-    private readonly ToolStripMenuItem trayAnswer = new ToolStripMenuItem("打开对话");
+    private readonly ToolStripMenuItem trayAnswer = new ToolStripMenuItem(Ui.Pick("打开对话", "Open chat"));
     private readonly Icon pausedIcon = MakeIcon(false), armedIcon = MakeIcon(true);
 
     private static Icon MakeIcon(bool enabled)
@@ -66,15 +66,15 @@ internal sealed class EnterShot : Form
         Font = new Font("Microsoft YaHei UI", 9.5f);
         BackColor = Color.White;
         ForeColor = Color.FromArgb(26, 42, 53);
-        Text = "斜杠截图解释";
+        Text = Ui.Name;
         Icon = pausedIcon;
-        trayMenu.Items.Add("显示窗口", null, delegate { RestorePanel(); });
+        trayMenu.Items.Add(Ui.Pick("显示窗口", "Show window"), null, delegate { RestorePanel(); });
         trayToggle.Click += delegate { SetArmed(!armed); };
         trayMenu.Items.Add(trayToggle);
         trayAnswer.Click += delegate { RestorePanel(); OpenChat(); };
         trayMenu.Items.Add(trayAnswer);
         trayMenu.Items.Add(new ToolStripSeparator());
-        trayMenu.Items.Add("退出", null, delegate { Close(); });
+        trayMenu.Items.Add(Ui.Pick("退出", "Exit"), null, delegate { Close(); });
         tray.ContextMenuStrip = trayMenu;
         tray.MouseDoubleClick += delegate(object sender, MouseEventArgs e) {
             if (e.Button == MouseButtons.Left) RestorePanel();
@@ -83,42 +83,44 @@ internal sealed class EnterShot : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(398, 248);
-        status.SetBounds(16, 10, 245, 29);
+        ClientSize = new Size(448, 256);
+        status.SetBounds(16, 10, 280, 29);
         status.Font = new Font(Font.FontFamily, 12, FontStyle.Bold);
-        destination.SetBounds(17, 42, 370, 23);
+        destination.SetBounds(17, 42, 414, 23);
         chat.BindingChanged += RefreshTarget;
         RefreshTarget();
         destination.AutoEllipsis = true;
+        destination.UseMnemonic = false;
+        detail.UseMnemonic = false;
 
-        screens.SetBounds(17, 72, 222, 30);
+        screens.SetBounds(17, 72, 272, 30);
         screens.DropDownStyle = ComboBoxStyle.DropDownList;
-        screens.Items.Add("鼠标所在屏幕");
+        screens.Items.Add(Ui.Pick("鼠标所在屏幕", "Screen under the pointer"));
         foreach (var screen in originalScreens)
-            screens.Items.Add((screen.Primary ? "主屏 " : "副屏 ") + screen.DeviceName.Replace(@"\\.\DISPLAY","") +
+            screens.Items.Add((screen.Primary ? Ui.Pick("主屏 ", "Primary ") : Ui.Pick("副屏 ", "Display ")) + screen.DeviceName.Replace(@"\\.\DISPLAY","") +
                 "  " + screen.Bounds.Width + " × " + screen.Bounds.Height);
         screens.SelectedIndex = 0;
-        show.SetBounds(252, 70, 129, 31);
-        show.Text = "打开对话";
+        show.SetBounds(302, 70, 129, 31);
+        show.Text = Ui.Pick("打开对话", "Open chat");
         show.Enabled = true;
         show.Click += delegate { OpenChat(); };
-        toggle.SetBounds(252, 9, 129, 34);
+        toggle.SetBounds(302, 9, 129, 34);
         toggle.FlatStyle = FlatStyle.Flat;
         toggle.FlatAppearance.BorderSize = 0;
         toggle.ForeColor = Color.White;
         toggle.Click += delegate { SetArmed(!armed); };
-        textOnly.SetBounds(17, 106, 365, 29);
-        textOnly.Text = "仅发送识别文字（本机 OCR，不上传原图）";
+        textOnly.SetBounds(17, 106, 415, 29);
+        textOnly.Text = Ui.Pick("仅发送识别文字（本机 OCR，不上传原图）", "Send recognized text only (local OCR, no image)");
         textOnly.Checked = true;
         textOnly.CheckedChanged += delegate { RefreshPanel(); };
-        ocrMode.SetBounds(17, 139, 364, 30);
+        ocrMode.SetBounds(17, 139, 414, 30);
         ocrMode.DropDownStyle = ComboBoxStyle.DropDownList;
         ocrMode.Items.Add(DocumentOcr.Modes[0]);
         if (DocumentOcr.Configured)
             for(int i=1; i<DocumentOcr.Modes.Length; i++) ocrMode.Items.Add(DocumentOcr.Modes[i]);
         ocrMode.SelectedIndex = DocumentOcr.Configured ? 1 : 0;
         ocrMode.SelectedIndexChanged += delegate { RefreshPanel(); };
-        detail.SetBounds(16, 178, 370, 62);
+        detail.SetBounds(16, 178, 420, 70);
         detail.ForeColor = Color.FromArgb(55, 73, 86);
         detail.AutoEllipsis = true;
         Controls.AddRange(new Control[]{status, destination, screens, show, toggle, textOnly, ocrMode, detail});
@@ -134,8 +136,8 @@ internal sealed class EnterShot : Form
 
     private void RefreshTarget()
     {
-        destination.Text = ChatClient.ThreadId==null ? "请在网页窗口中绑定接收对话" :
-            "发送到「" + ChatClient.ChatTitle + "」　" + ChatClient.ModelLabel;
+        destination.Text = ChatClient.ThreadId==null ? Ui.Pick("请在网页窗口中绑定接收对话", "Open the web window and link a chat.") :
+            Ui.Pick("发送到「", "Send to “") + ChatClient.ChatTitle + Ui.Pick("」　","”    ") + ChatClient.ModelLabel;
         tip.SetToolTip(destination, ChatClient.ChatTitle + "\r\n" + ChatClient.Target);
     }
 
@@ -148,13 +150,13 @@ internal sealed class EnterShot : Form
         RefreshPanel();
         tray.Visible = true;
         chat.OpenChat();
-        if (!hasToggle) Report("F8 已被占用。请用面板按钮开启和暂停。");
+        if (!hasToggle) Report(Ui.Pick("F8 已被占用。请用面板按钮开启和暂停。", "F8 is in use. Use the buttons to start or pause."));
     }
     private void RefreshTray()
     {
         tray.Icon = armed ? armedIcon : pausedIcon;
-        tray.Text = "SlashShot · " + (textOnly.Checked ? (ocrMode.SelectedIndex > 0 ? "GLM-OCR  " : "Windows OCR  ") : "原图  ") + (armed ? "已开启" : "已暂停") + (busy ? "  正在处理" : "");
-        trayToggle.Text = (armed ? "暂停截图" : "开启截图") + (hasToggle ? "  (F8)" : "");
+        tray.Text = Ui.Name + " · " + (textOnly.Checked ? (ocrMode.SelectedIndex > 0 ? "GLM-OCR  " : "Windows OCR  ") : Ui.Pick("原图  ", "Image  ")) + (armed ? Ui.Pick("已开启", "On") : Ui.Pick("已暂停", "Paused")) + (busy ? Ui.Pick("  正在处理", "  Busy") : "");
+        trayToggle.Text = (armed ? Ui.Pick("暂停截图", "Pause capture") : Ui.Pick("开启截图", "Enable capture")) + (hasToggle ? "  (F8)" : "");
         trayAnswer.Enabled = show.Enabled;
     }
     private void RestorePanel()
@@ -182,17 +184,17 @@ internal sealed class EnterShot : Form
     {
         RefreshTray();
         TopMost = armed;
-        status.Text = armed ? "已开启　按 / 发送" : "已暂停";
+        status.Text = armed ? Ui.Pick("已开启　按 / 发送", "On    Press / to send") : Ui.Pick("已暂停", "Paused");
         status.ForeColor = armed ? Color.FromArgb(161, 57, 20) : Accent;
         toggle.BackColor = armed ? Color.FromArgb(153, 51, 26) : Accent;
-        toggle.Text = (armed ? "暂停" : "开启") + (hasToggle ? "   F8" : "");
+        toggle.Text = (armed ? Ui.Pick("暂停", "Pause") : Ui.Pick("开启", "Enable")) + (hasToggle ? "   F8" : "");
         screens.Enabled = !busy;
         textOnly.Enabled = !busy && !armed;
         ocrMode.Enabled = textOnly.Checked && !busy && !armed;
         if (!busy)
             Report(textOnly.Checked
-                ? "开启后按 / 自动发送所选屏幕的全部识别文字，\r\n请先移开敏感内容。更换模式前请先暂停。"
-                : "开启后按 / 自动发送所选屏幕的完整截图和\r\n“解释一下图片”。更换模式前请先暂停。");
+                ? Ui.Pick("开启后按 / 自动发送所选屏幕的全部识别文字，\r\n请先移开敏感内容。更换模式前请先暂停。", "Press / to send all text on the selected screen.\r\nHide sensitive content first. Pause to change modes.")
+                : Ui.Pick("开启后按 / 自动发送所选屏幕的完整截图和\r\n“解释一下图片”。更换模式前请先暂停。", "Press / to send the entire selected screen\r\nwith “Please explain this image.”"));
     }
     private void SetArmed(bool enable)
     {
@@ -206,7 +208,7 @@ internal sealed class EnterShot : Form
         }
         if (enable && !RegisterHotKey(Handle, SendKey, NoRepeat, (uint)Keys.OemQuestion))
         {
-            Report("/ 键已被占用，未开启。请关闭冲突的热键工具再试。");
+            Report(Ui.Pick("/ 键已被占用，未开启。请关闭冲突的热键工具再试。", "The / key is in use. Close the conflicting app and try again."));
             NotifyHidden(detail.Text);
             return;
         }
@@ -217,7 +219,7 @@ internal sealed class EnterShot : Form
         else chat.Hide();
         armed = enable;
         RefreshPanel();
-        NotifyHidden(armed ? (textOnly.Checked ? "已开启，按 / 自动发送识别文字。" : "已开启，按 / 发送原图。") : "已暂停，/ 键已恢复正常输入。");
+        NotifyHidden(armed ? (textOnly.Checked ? Ui.Pick("已开启，按 / 自动发送识别文字。", "Press / to send recognized text automatically.") : Ui.Pick("已开启，按 / 发送原图。", "Press / to send the screenshot.")) : Ui.Pick("已暂停，/ 键已恢复正常输入。", "Paused. You can type / normally again."));
     }
     protected override void OnResize(EventArgs e)
     {
@@ -265,23 +267,23 @@ internal sealed class EnterShot : Form
         try
         {
             int index = screens.SelectedIndex;
-            if (index < 0) throw new InvalidOperationException("请先选择屏幕。");
+            if (index < 0) throw new InvalidOperationException(Ui.Pick("请先选择屏幕。", "Select a screen first."));
             var screen = index == 0 ? Screen.FromPoint(Cursor.Position) : originalScreens[index-1];
-            Report("正在核对「" + ChatClient.ChatTitle + "」。处理期间会忽略重复按下的 / 键。");
+            Report(Ui.Pick("正在核对「", "Checking “") + ChatClient.ChatTitle + Ui.Pick("」。处理期间会忽略重复按下的 / 键。", "”. Extra presses of / will be ignored."));
             await chat.Explain(delegate {
                 if (Array.Find(Screen.AllScreens, s => s.DeviceName == screen.DeviceName && s.Bounds == screen.Bounds) == null)
-                    throw new InvalidOperationException("显示器布局已更改，请重新打开工具。");
+                    throw new InvalidOperationException(Ui.Pick("显示器布局已更改，请重新打开工具。", "The display layout changed. Restart the app."));
                 return CaptureScreen(screen.Bounds);
             }, current.Token, Report, textOnly.Checked, ocrMode.SelectedIndex);
             if (IsDisposed) return;
-            Report((textOnly.Checked ? "文字" : "截图") + "已发送到「" + ChatClient.ChatTitle + "」，可点击“打开对话”查看回答。");
+            Report((textOnly.Checked ? Ui.Pick("文字", "Text") : Ui.Pick("截图", "Screenshot")) + Ui.Pick("已发送到「", " sent to “") + ChatClient.ChatTitle + Ui.Pick("」，可点击“打开对话”查看回答。", "”. Select Open chat to see the reply."));
             NotifyHidden(detail.Text);
         }
         catch (Exception error)
         {
             if (IsDisposed) return;
             SetArmed(false);
-            Report("已暂停。" + (error is OperationCanceledException ? "请检查对话中是否留有草稿。" : error.GetBaseException().Message));
+            Report(Ui.Pick("已暂停。", "Paused. ") + (error is OperationCanceledException ? Ui.Pick("请检查对话中是否留有草稿。", "Check the chat for an unsent draft.") : error.GetBaseException().Message));
             NotifyHidden(detail.Text);
         }
         finally
@@ -330,10 +332,10 @@ internal sealed class EnterShot : Form
         bool first;
         using (var mutex = new Mutex(true, @"Local\EnterShotDesktop", out first))
         {
-            if (!first) { MessageBox.Show("工具已经打开，双击系统托盘里的截图解释图标即可显示窗口。"); return; }
+            if (!first) { MessageBox.Show(Ui.Pick("工具已经打开，双击系统托盘里的截图解释图标即可显示窗口。", "The app is already running. Double-click its tray icon to open it.")); return; }
             try { ChatClient.LoadBinding(); }
             catch (Exception error) {
-                MessageBox.Show("对话配置无效。请检查旧版 target.txt 或移除它后重新绑定。\r\n" + error.Message, "SlashShot");
+                MessageBox.Show(Ui.Pick("对话配置无效。请检查旧版 target.txt 或移除它后重新绑定。\r\n", "Invalid chat settings. Check target.txt or remove it to link a chat again.\r\n") + error.Message, Ui.Name);
                 return;
             }
             Application.Run(new EnterShot());
